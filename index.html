@@ -117,14 +117,19 @@
         .sbadge { min-width: 8.75rem; white-space: nowrap; }
 
         /* ===== Tableau synthétique : colonnes fixes ===== */
-        .tbl { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .75rem; }
+        .tbl { width: 100%; min-width: 800px; table-layout: fixed; border-collapse: collapse; font-size: .75rem; }
         .tbl th { padding: .7rem .9rem; text-align: left; font-size: .68rem; text-transform: uppercase; letter-spacing: .05em; color: #94a3b8; background: rgba(148,163,184,.1); border-bottom: 1px solid rgba(148,163,184,.25); }
         .tbl th.c { text-align: center; } .tbl th.r { text-align: right; }
         .tbl td { padding: .75rem .9rem; vertical-align: middle; border-bottom: 1px solid rgba(148,163,184,.18); }
         .tbl tbody tr:last-child td { border-bottom: 0; }
         .tbl tbody tr:hover { background: rgba(148,163,184,.08); }
         .cell-date { display: flex; flex-direction: column; gap: .1rem; white-space: nowrap; }
-        .cell-match .t { font-weight: 700; font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .cell-match { min-width: 0; }
+        .cell-match .t { font-weight: 700; font-size: .85rem; white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
+        .cell-match .team-name, .cell-match .opponent-name { display: block; }
+        .cell-match .opponent-name { color: #d97706; font-weight: 600; }
+        .dark .cell-match .opponent-name { color: #fbbf24; }
+        .cell-match .versus { display: block; font-size: .65rem; font-weight: 400; color: #94a3b8; margin: .12rem 0; }
         .cell-match .s { color: #94a3b8; font-size: .68rem; margin-top: .1rem; }
         .cell-venue { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; min-width: 0; }
         .cell-venue .v { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -150,8 +155,9 @@
             aside nav button { flex-direction: column; justify-content: center; text-align: center; gap: .3rem; padding: .55rem .2rem; font-size: 11px; }
             aside nav button > div { flex-direction: column; gap: .2rem; }
             aside nav button > div > * { margin-left: 0 !important; }
-            .tbl, .tbl tbody, .tbl tr, .tbl td { display: block; width: 100%; }
+            .tbl, .tbl tbody, .tbl tr, .tbl td { display: block; width: 100%; min-width: 0; }
             .tbl thead, .tbl colgroup { display: none; }
+            .cell-match { max-width: 100%; }
             .tbl tr { padding: .5rem 0; border-bottom: 1px solid rgba(148,163,184,.3); }
             .tbl tbody tr:last-child { border-bottom: 0; }
             .tbl td { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border: 0; padding: .3rem 1rem; }
@@ -221,7 +227,7 @@
                 <button onclick="switchTab('dashboard')" id="nav-dashboard" class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition bg-brand-600 text-white shadow-lg shadow-brand-600/20">
                     <div class="flex items-center space-x-3">
                         <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
-                        <span>Cette Semaine</span>
+                        <span>15 prochains jours</span>
                     </div>
                     <span id="badge-week-count" class="text-xs px-2 py-0.5 rounded-full bg-white/20 text-white font-semibold">0</span>
                 </button>
@@ -289,10 +295,10 @@
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white border border-slate-800 p-5 rounded-3xl shadow-md">
                     <div>
                         <h2 class="text-xl font-bold flex items-center gap-2">
-                            <i data-lucide="zap" class="w-5 h-5 text-amber-400"></i> Matchs de la Semaine
+                            <i data-lucide="zap" class="w-5 h-5 text-amber-400"></i> Matchs des 15 prochains jours
                         </h2>
                         <p class="text-xs text-slate-300 mt-1">
-                            Aperçu prioritaire des matchs prévus dans les 7 prochains jours.
+                            Aperçu des rencontres prévues aujourd’hui et dans les 15 prochains jours.
                         </p>
                     </div>
                     <button onclick="openNewMatchModal()" class="flex items-center justify-center space-x-2 bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 px-3.5 py-2 rounded-xl text-xs font-semibold transition">
@@ -306,7 +312,7 @@
                     <div class="flex items-center space-x-3">
                         <i data-lucide="alert-circle" class="w-5 h-5 text-amber-500 flex-shrink-0"></i>
                         <div>
-                            <span class="font-bold" id="urgent-count-text">0 accréditations</span> à demander pour les matchs de cette semaine !
+                            <span class="font-bold" id="urgent-count-text">0 accréditations</span> à demander pour les matchs des 15 prochains jours !
                         </div>
                     </div>
                     <button onclick="filterByAccred('todo')" class="underline font-semibold hover:text-amber-800 dark:hover:text-amber-200 text-xs">Voir les matchs</button>
@@ -1282,12 +1288,12 @@ Merci par avance,
         function renderBadgesAndStats() {
             const today = new Date();
             today.setHours(0,0,0,0);
-            const in7Days = new Date();
-            in7Days.setDate(today.getDate() + 7);
+            const in15Days = new Date(today);
+            in15Days.setDate(today.getDate() + 15);
 
             const weeklyMatches = matches.filter(m => {
-                const mDate = new Date(m.date);
-                return mDate >= today && mDate <= in7Days;
+                const mDate = new Date(m.date + 'T00:00:00');
+                return mDate >= today && mDate <= in15Days;
             });
 
             document.getElementById('badge-week-count').textContent = weeklyMatches.length;
@@ -1362,19 +1368,19 @@ Merci par avance,
             const container = document.getElementById('weekly-matches-list');
             const today = new Date();
             today.setHours(0,0,0,0);
-            const in7Days = new Date();
-            in7Days.setDate(today.getDate() + 7);
+            const in15Days = new Date(today);
+            in15Days.setDate(today.getDate() + 15);
 
             const weeklyMatches = matches.filter(m => {
-                const mDate = new Date(m.date);
-                return mDate >= today && mDate <= in7Days;
+                const mDate = new Date(m.date + 'T00:00:00');
+                return mDate >= today && mDate <= in15Days;
             });
 
             if (weeklyMatches.length === 0) {
                 container.innerHTML = `
                     <div class="bg-white/90 dark:bg-slate-900/80 shadow-xl border border-slate-200 dark:border-slate-800 rounded-3xl p-8 text-center text-slate-500 space-y-3">
                         <i data-lucide="calendar-off" class="w-10 h-10 mx-auto text-slate-400"></i>
-                        <p class="text-sm font-medium">Aucun match prévu pour les 7 prochains jours.</p>
+                        <p class="text-sm font-medium">Aucun match prévu pour les 15 prochains jours.</p>
                         <button onclick="openNewMatchModal()" class="text-xs text-brand-500 hover:underline">Ajouter un match à venir</button>
                     </div>
                 `;
@@ -1500,9 +1506,9 @@ Merci par avance,
                         <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">${week.label}</h3>
                         <span class="text-[10px] px-2 py-0.5 rounded-full bg-brand-500/10 text-brand-600 dark:text-brand-400 font-semibold">${week.matches.length} match(s)</span>
                     </div>
-                    <div class="bg-white/90 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-3xl overflow-hidden shadow-xl">
+                    <div class="bg-white/90 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-3xl overflow-x-auto shadow-xl">
                         <table class="tbl">
-                            <colgroup><col style="width:8.5rem"><col><col style="width:12rem"><col style="width:11rem"><col style="width:8.5rem"></colgroup>
+                            <colgroup><col style="width:7.5rem"><col style="width:38%"><col style="width:10rem"><col style="width:9.5rem"><col style="width:7.5rem"></colgroup>
                             <thead><tr><th>Date / Heure</th><th>Match</th><th>Lieu</th><th class="c">Statut</th><th class="r">Actions</th></tr></thead>
                             <tbody>
                                 ${week.matches.map(m => {
@@ -1511,7 +1517,7 @@ Merci par avance,
                                     return `
                                     <tr>
                                         <td data-label="Date"><div class="cell-date"><strong class="text-slate-800 dark:text-slate-200">${formatFrenchDate(m.date)}</strong><span class="text-slate-400">${esc(m.time)}</span></div></td>
-                                        <td data-label="Match"><div class="cell-match"><div class="t" title="${esc(team.name)} vs ${esc(m.opponent)}">${esc(team.name)} <span class="text-slate-400 font-light">vs</span> ${esc(m.opponent)}</div><div class="s">${esc(team.sport)}${m.priority === 'high' ? ' · 🔥 Choc' : ''}</div></div></td>
+                                        <td data-label="Match"><div class="cell-match"><div class="t" title="${esc(team.name)} vs ${esc(m.opponent)}"><span class="team-name">${esc(team.name)}</span><span class="versus">vs</span><span class="opponent-name">${esc(m.opponent)}</span></div><div class="s">${esc(team.sport)}${m.priority === 'high' ? ' · 🔥 Choc' : ''}</div></div></td>
                                         <td data-label="Lieu"><div class="cell-venue"><span class="loc ${isHome ? 'loc-home' : 'loc-away'}">${isHome ? 'Domicile' : 'Extérieur'}</span><span class="v text-slate-600 dark:text-slate-400" title="${esc(m.venue)}">${esc(m.venue) || '-'}</span></div></td>
                                         <td data-label="Statut"><div class="cell-status">${getStatusBadgeHTML(isArchived(m) ? 'archived' : m.accredStatus)}</div></td>
                                         <td data-label="Actions"><div class="cell-actions">
