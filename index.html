@@ -102,6 +102,18 @@
         .gcard-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .9rem; }
         .gcard-foot .gbtn { flex: 1 1 auto; } .gcard-foot .gsel { flex: 1 1 9rem; }
         .gmenu { position: relative; margin-left: auto; flex-shrink: 0; }
+        /* Bouton « ⋯ » : toujours visible, jamais rejeté hors de la carte */
+        .gcard-foot { flex-wrap: nowrap; }
+        .gcard-foot .gsel { min-width: 0; flex: 1 1 auto; max-width: 13rem; }
+        .gmenu-btn { flex: 0 0 2.25rem; width: 2.25rem; height: 2.25rem; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; border-radius: .75rem; border: 1px solid rgba(148,163,184,.45); color: #475569; background: rgba(255,255,255,.6); cursor: pointer; transition: background .15s, color .15s; }
+        .dark .gmenu-btn { color: #cbd5e1; background: rgba(15,23,42,.5); }
+        .gmenu-btn:hover, .gmenu-btn[aria-expanded="true"] { background: rgba(245,158,11,.15); color: #d97706; border-color: #f59e0b; }
+        #card-menu { position: fixed; z-index: 90; min-width: 12rem; padding: .35rem; border-radius: .9rem; background: #fff; border: 1px solid #e2e8f0; box-shadow: 0 12px 28px rgba(0,0,0,.25); }
+        .dark #card-menu { background: #1e293b; border-color: #334155; }
+        #card-menu button { display: flex; align-items: center; gap: .6rem; width: 100%; text-align: left; padding: .6rem .7rem; border-radius: .6rem; font-size: .8rem; font-weight: 500; color: #334155; }
+        .dark #card-menu button { color: #e2e8f0; }
+        #card-menu button:hover { background: rgba(148,163,184,.18); }
+        #card-menu button.is-danger, #card-menu button.is-danger svg { color: #ef4444; }
         .gmenu > summary { list-style: none; cursor: pointer; width: 2.25rem; height: 2.25rem; display: inline-flex; align-items: center; justify-content: center; border-radius: .75rem; color: #94a3b8; user-select: none; }
         .gmenu > summary::-webkit-details-marker { display: none; }
         .gmenu > summary:hover, .gmenu[open] > summary { background: rgba(148,163,184,.2); color: #f59e0b; }
@@ -147,9 +159,11 @@
             input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea { font-size: 16px !important; }
             #toast-notification { left: 1rem; right: 1rem; }
             .sbadge { min-width: 7.5rem; }
+            .gcard-foot { flex-wrap: wrap; }
             .gcard-foot .gbtn { flex: 1 1 100%; }
+            .gcard-foot .gsel { max-width: none; }
         }
-        @media (min-width: 640px) { .gcard-foot .gbtn, .gcard-foot .gsel { flex: 0 0 auto; } }
+        @media (min-width: 640px) { .gcard-foot .gbtn { flex: 0 0 auto; } }
         @media (max-width: 767px) {
             aside nav { display: grid !important; grid-template-columns: repeat(3, 1fr); gap: .25rem; }
             aside nav button { flex-direction: column; justify-content: center; text-align: center; gap: .3rem; padding: .55rem .2rem; font-size: 11px; }
@@ -318,6 +332,17 @@
                     <button onclick="filterByAccred('todo')" class="underline font-semibold hover:text-amber-800 dark:hover:text-amber-200 text-xs">Voir les matchs</button>
                 </div>
 
+                <!-- View Mode Toggle (15 prochains jours) -->
+                <div class="flex items-center justify-between bg-white/90 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 px-4 py-3 rounded-3xl shadow-sm text-xs">
+                    <span class="text-slate-500 dark:text-slate-400 font-medium flex items-center gap-1.5">
+                        <i data-lucide="layout-grid" class="w-4 h-4 text-brand-500"></i> Mode d'affichage :
+                    </span>
+                    <div class="inline-flex bg-slate-100 dark:bg-slate-950 p-1 rounded-xl border border-slate-200 dark:border-slate-800">
+                        <button type="button" onclick="setDashboardViewMode('detailed')" id="btn-dash-detailed" class="px-3 py-1.5 rounded-lg font-semibold transition bg-brand-600 text-white shadow-sm">Détaillé (Cartes)</button>
+                        <button type="button" onclick="setDashboardViewMode('compact')" id="btn-dash-compact" class="px-3 py-1.5 rounded-lg font-semibold transition text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">Synthétique (Tableau)</button>
+                    </div>
+                </div>
+
                 <!-- Weekly Cards Container -->
                 <div id="weekly-matches-list" class="grid grid-cols-1 gap-4">
                     <!-- Dynamic Matches Cards render here -->
@@ -374,7 +399,7 @@
                     </div>
                 </div>
 
-                <div class="flex justify-end"><button type="button" onclick="openAIImport()" class="flex items-center gap-2 bg-brand-600 hover:bg-brand-500 text-white px-4 py-2 rounded-xl text-xs font-semibold"><i data-lucide="sparkles" class="w-4 h-4"></i> Import IA calendrier</button></div>
+                <div class="flex justify-end"><button type="button" onclick="openAIImport()" class="flex items-center gap-2 bg-brand-600 hover:bg-brand-500 text-white px-4 py-2 rounded-xl text-xs font-semibold"><i data-lucide="sparkles" class="w-4 h-4"></i> Import IA calendriers</button></div>
 
                 <!-- Matches Table / List Container -->
                 <div id="all-matches-list" class="space-y-6">
@@ -975,6 +1000,11 @@ Merci par avance,
         let activeTab = 'dashboard';
         let currentEmailMatchId = null;
         let matchesViewMode = 'detailed'; // 'detailed' or 'compact'
+        let dashboardViewMode = 'detailed'; // vue 15 prochains jours
+
+        // Tri chronologique robuste (date puis heure ; heure vide en fin de journée)
+        function matchSortKey(m) { return (m.date || '9999-12-31') + 'T' + (m.time ? String(m.time).slice(0, 5) : '99:99'); }
+        function compareMatchesAsc(a, b) { return matchSortKey(a).localeCompare(matchSortKey(b)); }
 
         document.addEventListener('visibilitychange', () => { if (!document.hidden && currentUser) renderAll(); });
 
@@ -1233,6 +1263,44 @@ Merci par avance,
             }
         }, true);
 
+        // Menu flottant unique, positionné par rapport au bouton (jamais coupé par la carte ou l'écran)
+        function closeCardMenu() {
+            const menu = document.getElementById('card-menu');
+            if (menu) menu.remove();
+            document.querySelectorAll('.gmenu-btn[aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+        }
+        function openCardMenu(e, matchId) {
+            e.stopPropagation();
+            const btn = e.currentTarget;
+            const wasOpen = btn.getAttribute('aria-expanded') === 'true';
+            closeCardMenu();
+            if (wasOpen) return;
+            const menu = document.createElement('div');
+            menu.id = 'card-menu';
+            menu.setAttribute('role', 'menu');
+            menu.innerHTML = `
+                <button type="button" role="menuitem" data-act="edit"><i data-lucide="edit-2" class="w-4 h-4"></i> Modifier</button>
+                <button type="button" role="menuitem" data-act="delete" class="is-danger"><i data-lucide="trash-2" class="w-4 h-4"></i> Supprimer</button>`;
+            menu.addEventListener('click', ev => {
+                const act = ev.target.closest('button')?.dataset.act;
+                if (!act) return;
+                closeCardMenu();
+                if (act === 'edit') openEditMatchModal(matchId); else deleteMatch(matchId);
+            });
+            document.body.appendChild(menu);
+            initLucideIcons();
+            btn.setAttribute('aria-expanded', 'true');
+            const r = btn.getBoundingClientRect(), mw = menu.offsetWidth, mh = menu.offsetHeight;
+            let left = Math.min(r.right - mw, window.innerWidth - mw - 8); left = Math.max(8, left);
+            let top = r.bottom + 4;
+            if (top + mh > window.innerHeight - 8 && r.top - mh - 4 > 8) top = r.top - mh - 4;
+            menu.style.left = left + 'px'; menu.style.top = top + 'px';
+        }
+        document.addEventListener('click', e => { if (!e.target.closest('#card-menu')) closeCardMenu(); });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') closeCardMenu(); });
+        window.addEventListener('scroll', closeCardMenu, true);
+        window.addEventListener('resize', closeCardMenu);
+
         function initLucideIcons() {
             if (window.lucide) {
                 lucide.createIcons();
@@ -1274,7 +1342,7 @@ Merci par avance,
            RENDER FUNCTIONS
         ---------------------------------------------------- */
         function renderAll() {
-            matches.sort((a, b) => new Date(a.date + 'T' + a.time) - new Date(b.date + 'T' + b.time));
+            matches.sort(compareMatchesAsc);
 
             renderBadgesAndStats();
             renderWeeklyDashboard();
@@ -1387,7 +1455,36 @@ Merci par avance,
                 return;
             }
 
-            container.innerHTML = weeklyMatches.map(m => createMatchCardHTML(m)).join('');
+            weeklyMatches.sort(compareMatchesAsc);
+
+            if (dashboardViewMode === 'compact') {
+                container.innerHTML = renderCompactWeeksHTML(groupMatchesByWeek(weeklyMatches));
+            } else {
+                container.innerHTML = weeklyMatches.map(m => createMatchCardHTML(m)).join('');
+            }
+        }
+
+        function setDashboardViewMode(mode) {
+            dashboardViewMode = mode;
+            const on = "px-3 py-1.5 rounded-lg font-semibold transition bg-brand-600 text-white shadow-sm";
+            const off = "px-3 py-1.5 rounded-lg font-semibold transition text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white";
+            document.getElementById('btn-dash-detailed').className = mode === 'detailed' ? on : off;
+            document.getElementById('btn-dash-compact').className = mode === 'compact' ? on : off;
+            renderWeeklyDashboard();
+            initLucideIcons();
+        }
+
+        // Regroupement par semaine, trié chronologiquement (commun aux deux vues)
+        function groupMatchesByWeek(list) {
+            const weeksMap = {};
+            list.forEach(m => {
+                const wk = getWeekKeyAndLabel(m.date);
+                if (!weeksMap[wk.key]) weeksMap[wk.key] = { label: wk.label, sortDate: wk.sortDate, matches: [] };
+                weeksMap[wk.key].matches.push(m);
+            });
+            const weeks = Object.values(weeksMap).sort((a, b) => a.sortDate - b.sortDate);
+            weeks.forEach(w => w.matches.sort(compareMatchesAsc));
+            return weeks;
         }
 
         function setMatchesViewMode(mode) {
@@ -1463,21 +1560,7 @@ Merci par avance,
             }
 
             // Group filtered matches by week
-            const weeksMap = {};
-            filtered.forEach(m => {
-                const wk = getWeekKeyAndLabel(m.date);
-                if (!weeksMap[wk.key]) {
-                    weeksMap[wk.key] = {
-                        label: wk.label,
-                        sortDate: wk.sortDate,
-                        matches: []
-                    };
-                }
-                weeksMap[wk.key].matches.push(m);
-            });
-
-            // Sort weeks chronologically
-            const sortedWeeks = Object.values(weeksMap).sort((a, b) => a.sortDate - b.sortDate);
+            const sortedWeeks = groupMatchesByWeek(filtered);
 
             if (matchesViewMode === 'detailed') {
                 container.innerHTML = sortedWeeks.map(week => `
@@ -1577,13 +1660,7 @@ Merci par avance,
                             <option value="approved" ${status === 'approved' ? 'selected' : ''}>🟢 Validée</option>
                             <option value="rejected" ${status === 'rejected' ? 'selected' : ''}>⚪ Refusée</option>
                         </select>
-                        <details class="gmenu">
-                            <summary title="Plus d'actions" aria-label="Plus d'actions">${dots}</summary>
-                            <div class="gmenu-pop">
-                                <button type="button" onclick="this.closest('details').removeAttribute('open'); openEditMatchModal('${m.id}')"><i data-lucide="edit-2" class="w-4 h-4"></i> Modifier</button>
-                                <button type="button" class="is-danger" onclick="this.closest('details').removeAttribute('open'); deleteMatch('${m.id}')"><i data-lucide="trash-2" class="w-4 h-4"></i> Supprimer</button>
-                            </div>
-                        </details>
+                        <button type="button" class="gmenu-btn" onclick="openCardMenu(event, '${m.id}')" title="Plus d'actions" aria-label="Plus d'actions" aria-haspopup="menu">${dots}</button>
                     </div>
                 </div>
             `;
@@ -2218,44 +2295,232 @@ Merci par avance,
         }
     </script>
 
-<!-- Import IA de calendrier : ajout uniquement, sans remplacer les sauvegardes -->
+<!-- Import IA de calendrier : toutes les équipes ou une équipe, ajout uniquement -->
 <div id="ai-import-modal" class="fixed inset-0 z-[80] hidden bg-black/70 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="ai-import-title">
   <div class="mx-auto my-4 max-w-4xl rounded-3xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 p-5 sm:p-7 shadow-2xl space-y-5">
-    <div class="flex justify-between items-center"><div><h2 id="ai-import-title" class="text-xl font-bold">Importer un calendrier avec l'IA</h2><p class="text-xs text-slate-500">Équipe → URL → prompt → JSON → contrôle des doublons → import</p></div><button type="button" onclick="closeAIImport()" class="rounded-lg px-3 py-2 bg-slate-100 dark:bg-slate-800" aria-label="Fermer">✕</button></div>
-    <div class="grid sm:grid-cols-2 gap-3"><label class="text-sm font-semibold">1. Équipe suivie<select id="ai-team" class="mt-1 w-full rounded-xl p-3 border bg-white dark:bg-slate-950 dark:border-slate-700" onchange="aiResetPreview()"></select></label><label class="text-sm font-semibold">2. URL du calendrier<input id="ai-url" type="url" placeholder="https://..." class="mt-1 w-full rounded-xl p-3 border bg-white dark:bg-slate-950 dark:border-slate-700" oninput="aiResetPreview()"></label></div>
-    <div class="space-y-2"><div class="flex justify-between items-center"><label for="ai-prompt" class="font-semibold text-sm">3. Prompt universel</label><div class="flex gap-2"><button type="button" onclick="aiBuildPrompt()" class="px-3 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs">Générer</button><button type="button" onclick="aiCopyPrompt()" class="px-3 py-2 rounded-lg bg-brand-600 text-white text-xs">Copier</button></div></div><textarea id="ai-prompt" readonly rows="5" class="w-full rounded-xl p-3 border bg-slate-50 dark:bg-slate-950 dark:border-slate-700 text-xs"></textarea></div>
-    <div class="space-y-2"><label for="ai-json" class="font-semibold text-sm">4. Coller le JSON renvoyé par l'IA</label><textarea id="ai-json" rows="6" placeholder='{"schemaVersion":"1.0","matches":[...]}' class="w-full rounded-xl p-3 border bg-white dark:bg-slate-950 dark:border-slate-700 text-xs font-mono"></textarea><button type="button" onclick="aiAnalyzeImport()" class="px-4 py-2 rounded-xl bg-brand-600 text-white font-semibold text-sm">Analyser et prévisualiser</button></div>
-    <div id="ai-import-feedback" class="text-sm" aria-live="polite"></div><div id="ai-import-preview" class="space-y-3"></div>
-    <div class="flex justify-end gap-2"><button type="button" onclick="closeAIImport()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800">Annuler</button><button id="ai-import-apply" type="button" onclick="aiApplyImport()" disabled class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-semibold disabled:opacity-40">Importer la sélection</button></div>
+    <div class="flex justify-between items-center gap-3"><div><h2 id="ai-import-title" class="text-xl font-bold">Importer les calendriers avec l'IA</h2><p class="text-xs text-slate-500">Équipes → prompt → réponse de l'IA → contrôle des doublons → import</p></div><button type="button" onclick="closeAIImport()" class="rounded-lg px-3 py-2 bg-slate-100 dark:bg-slate-800" aria-label="Fermer">✕</button></div>
+
+    <div class="grid sm:grid-cols-3 gap-3">
+      <label class="text-sm font-semibold sm:col-span-1">1. Équipes<select id="ai-team" class="mt-1 w-full rounded-xl p-3 border bg-white dark:bg-slate-950 dark:border-slate-700" onchange="aiOnTeamChange()"></select></label>
+      <label class="text-sm font-semibold">Période<select id="ai-horizon" class="mt-1 w-full rounded-xl p-3 border bg-white dark:bg-slate-950 dark:border-slate-700" onchange="aiResetPreview();aiBuildPrompt()"><option value="season" selected>Jusqu'à la fin de saison</option><option value="90">90 prochains jours</option><option value="60">60 prochains jours</option><option value="30">30 prochains jours</option></select></label>
+      <label id="ai-url-wrap" class="text-sm font-semibold hidden">URL <span class="font-normal text-slate-500">(facultatif)</span><input id="ai-url" type="url" placeholder="Vide = recherche automatique" class="mt-1 w-full rounded-xl p-3 border bg-white dark:bg-slate-950 dark:border-slate-700" oninput="aiResetPreview();aiBuildPrompt()"></label>
+    </div>
+    <div id="ai-team-summary" class="text-xs text-slate-500"></div>
+
+    <div class="space-y-2">
+      <div class="flex justify-between items-center gap-2"><label for="ai-prompt" class="font-semibold text-sm">2. Copier le prompt dans une IA avec accès au web</label><button type="button" onclick="aiCopyPrompt()" class="px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold">Copier le prompt</button></div>
+      <textarea id="ai-prompt" readonly rows="4" class="w-full rounded-xl p-3 border bg-slate-50 dark:bg-slate-950 dark:border-slate-700 text-xs"></textarea>
+      <p id="ai-prompt-hint" class="text-xs text-slate-500"></p>
+    </div>
+
+    <div class="space-y-2">
+      <label for="ai-json" class="font-semibold text-sm block">3. Coller la réponse de l'IA</label>
+      <textarea id="ai-json" rows="5" placeholder="Colle ici la réponse complète (le JSON est extrait automatiquement)" class="w-full rounded-xl p-3 border bg-white dark:bg-slate-950 dark:border-slate-700 text-xs font-mono"></textarea>
+      <button type="button" onclick="aiAnalyzeImport()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-semibold text-sm">Analyser et prévisualiser</button>
+    </div>
+
+    <div id="ai-import-feedback" class="text-sm space-y-2" aria-live="polite"></div>
+    <div id="ai-bulk" class="hidden flex flex-wrap gap-2 text-xs">
+      <button type="button" onclick="aiBulk('new')" class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700">Sélectionner tous les nouveaux</button>
+      <button type="button" onclick="aiBulk('none')" class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700">Tout ignorer</button>
+      <button type="button" onclick="aiToggleGroups(true)" class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700">Tout déplier</button>
+      <button type="button" onclick="aiToggleGroups(false)" class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700">Tout replier</button>
+    </div>
+    <div id="ai-import-preview" class="space-y-3"></div>
+
+    <div class="flex justify-end gap-2 sticky bottom-0 bg-white dark:bg-slate-900 pt-2"><button type="button" onclick="closeAIImport()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800">Annuler</button><button id="ai-import-apply" type="button" onclick="aiApplyImport()" disabled class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-semibold disabled:opacity-40">Importer la sélection</button></div>
   </div>
 </div>
 <script>
+const AI_ALL='__all__';
 let aiImportRows=[];
 const aiEl=id=>document.getElementById(id);
 const aiText=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function aiNorm(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();}
 function aiDate(s){if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s))return null;const d=new Date(s+'T12:00:00Z');return !isNaN(d)&&d.toISOString().slice(0,10)===s?d:null;}
 function aiDays(a,b){return Math.abs((aiDate(a)-aiDate(b))/86400000);}
+function aiIsAll(){return aiEl('ai-team').value===AI_ALL;}
 function aiTeam(){return teams.find(t=>String(t.id)===aiEl('ai-team').value);}
-function aiResetPreview(){aiImportRows=[];aiEl('ai-import-preview').innerHTML='';aiEl('ai-import-apply').disabled=true;aiEl('ai-import-feedback').textContent='';}
-function openAIImport(){aiEl('ai-team').innerHTML=teams.map(t=>`<option value="${aiText(t.id)}">${aiText(t.name)} (${aiText(t.sport||'Sport non précisé')})</option>`).join('');aiEl('ai-import-modal').classList.remove('hidden');aiResetPreview();aiBuildPrompt();if(typeof initLucideIcons==='function')initLucideIcons();}
+function aiSelectedTeams(){return aiIsAll()?teams.slice():[aiTeam()].filter(Boolean);}
+function aiTypeLabel(v){return ({league:'Championnat',cup:'Coupe',friendly:'Amical',playoff:'Play-off / barrage'})[v]||'';}
+function aiVenues(t){return [t.defaultVenue,...(t.venues||[])].filter((v,i,a)=>v&&a.indexOf(v)===i).join(', ');}
+function aiFindTeam(ref,name){return teams.find(t=>ref!=null&&String(t.id)===String(ref))||teams.find(t=>name&&aiNorm(t.name)===aiNorm(name))||null;}
+/* ---------- Rapprochement des noms d'équipes ---------- */
+// Mots génériques ignorés pour comparer les noms (sigles juridiques, articles, années de fondation)
+const AI_STOP=new Set(['fc','afc','cf','us','as','ac','sc','cs','es','rc','sa','ca','ua','sco','club','football','foot','sport','sports','association','olympique','stade','union','de','du','des','la','le','les','l','d','et','en','sur','bc','hb','hbc','basket','handball','volley','rugby','vb']);
+function aiTokens(s){return aiNorm(s).split(' ').filter(w=>w&&!AI_STOP.has(w)&&!/^(18|19|20)\d\d$/.test(w));}
+function aiKey(s){const t=aiTokens(s);return t.length?[...new Set(t)].sort().join(' '):aiNorm(s);}
+// 'exact' : même clé (ex. « FC Rouen 1899 » = « Rouen ») ; 'close' : tous les mots du nom court se retrouvent dans le nom long ; null sinon
+function aiSameName(a,b){
+ if(!a||!b)return null;if(aiNorm(a)===aiNorm(b)||aiKey(a)===aiKey(b))return 'exact';
+ const A=[...new Set(aiTokens(a))],B=[...new Set(aiTokens(b))];if(!A.length||!B.length)return null;
+ const [s,l]=A.length<=B.length?[A,B]:[B,A];
+ const eq=(x,y)=>x===y||(Math.min(x.length,y.length)>=4&&(x.startsWith(y)||y.startsWith(x)));
+ if(s.every(x=>l.some(y=>eq(x,y))))return 'close';
+ // Sigles : « PSG » = « Paris Saint-Germain », « OL » = « Olympique Lyonnais »
+ const CAT=/^(feminines?|feminin|f|fem|women|dames|reserve|ii|b|\d|u\d{2})$/;
+ const words=x=>aiNorm(x).split(' ').filter(w=>w&&!CAT.test(w)&&!/^(18|19|20)\d\d$/.test(w));
+ const acr=(x,y)=>{const wx=words(x),wy=words(y);if(wx.length!==1||!/^[a-z]{2,5}$/.test(wx[0])||wy.length<2)return false;
+  const full=wy.map(w=>w[0]).join(''),core=wy.filter(w=>!AI_STOP.has(w)||w==='olympique'||w==='stade').map(w=>w[0]).join('');return wx[0]===full||wx[0]===core;};
+ return acr(a,b)||acr(b,a)?'close':null;}
+// Catégorie (féminines, réserve, jeunes) : deux catégories différentes ne sont jamais le même adversaire
+function aiCategory(s){const n=' '+aiNorm(s)+' ';if(/ (feminines?|feminin|f|fem|women|dames) /.test(n))return 'F';const u=n.match(/ u ?(\d{2}) /);if(u)return 'U'+u[1];if(/ (2|ii|b|reserve) /.test(n))return 'R';return '';}
+function aiSameTeamName(a,b){return aiCategory(a)===aiCategory(b)?aiSameName(a,b):null;}
+// Référentiel : équipes suivies + adversaires déjà enregistrés (orthographe la plus fréquente)
+function aiKnownNames(){
+ const byKey=new Map();
+ const add=(name,w)=>{if(!name||!String(name).trim())return;const k=aiCategory(name)+'|'+aiKey(name);const e=byKey.get(k)||new Map();e.set(name.trim(),(e.get(name.trim())||0)+w);byKey.set(k,e);};
+ teams.forEach(t=>add(t.name,1000));matches.forEach(m=>add(m.opponent,1));
+ return [...byKey.values()].map(e=>[...e.entries()].sort((a,b)=>b[1]-a[1])[0][0]).sort((a,b)=>a.localeCompare(b,'fr'));}
+// Remplace le nom renvoyé par l'IA par le nom déjà enregistré s'il s'agit clairement du même club
+function aiHarmonize(name,team){
+ const own=[...new Set(matches.filter(m=>String(m.myTeamId)===String(team.id)).map(m=>m.opponent))];
+ for(const list of [own,aiKnownNames()]){const hit=list.find(n=>aiSameTeamName(n,name)==='exact');if(hit)return hit;}
+ return name;}
+function aiHorizonEnd(){const v=aiEl('ai-horizon').value;if(v==='season')return null;const d=new Date(todayStr()+'T12:00:00');d.setDate(d.getDate()+(parseInt(v,10)||60));return d.toISOString().slice(0,10);}
+function aiResetPreview(){aiImportRows=[];aiEl('ai-import-preview').innerHTML='';aiEl('ai-import-feedback').innerHTML='';aiEl('ai-bulk').classList.add('hidden');aiRefreshApply();}
+function openAIImport(){
+ if(!teams.length){showToast('Ajoute d\'abord une équipe');return;}
+ aiEl('ai-team').innerHTML=`<option value="${AI_ALL}">Toutes les équipes (${teams.length})</option>`+teams.map(t=>`<option value="${aiText(t.id)}">${aiText(t.name)} (${aiText(t.sport||'sport non précisé')})</option>`).join('');
+ aiEl('ai-team').value=AI_ALL;aiEl('ai-json').value='';aiEl('ai-import-modal').classList.remove('hidden');aiOnTeamChange();}
 function closeAIImport(){aiEl('ai-import-modal').classList.add('hidden');}
-function aiBuildPrompt(){const t=aiTeam(),url=aiEl('ai-url').value.trim();if(!t||!/^https?:\/\/\S+$/i.test(url)){aiEl('ai-prompt').value='Sélectionne une équipe et renseigne une URL http(s) valide.';return false;}
- aiEl('ai-prompt').value=`Tu es spécialiste de l'extraction de calendriers de TOUS les sports (football, rugby, basket, volley, handball, hockey, sports de raquette, sports individuels, etc.). Consulte effectivement la page suivante : ${url}\nÉquipe ou participant suivi : ${t.name}. Sport : ${t.sport||'non précisé'}. Lieu habituel : ${t.defaultVenue||''}.\nExtrais UNIQUEMENT les rencontres/épreuves de cette entité, sans inventer d'information. Pour un sport individuel sans adversaire, utilise le nom de l'épreuve comme opponent. Toutes compétitions, dates et horaires visibles ; distingue domicile (home), extérieur (away), neutre (neutral), inconnu (unknown). Ne déduis pas le lieu de l'ordre des noms. Heure au format HH:mm local de la source ou null, date YYYY-MM-DD ou null. N'invente ni stade ni horaire ; conserve les liens et identifiants stables quand disponibles. Statut : scheduled, postponed, cancelled, completed ou unknown. Déduplique les lignes strictement identiques sur la page, mais ne fusionne pas automatiquement deux compétitions distinctes.\nRetourne UNIQUEMENT un JSON valide sans Markdown au format :\n{"schemaVersion":"1.0","source":{"url":"${url}","retrievedAt":null},"subject":{"name":${JSON.stringify(t.name)},"sport":${JSON.stringify(t.sport||'')},"season":""},"matches":[{"externalId":"","opponent":"","date":"YYYY-MM-DD","time":null,"location":"unknown","venue":"","city":"","competition":"","round":"","status":"scheduled","sourceUrl":"","notes":""}],"warnings":[]}\nChaque match doit concerner l'entité suivie. Pour une date ou une heure inconnue, mets null ; pour les autres champs inconnus, une chaîne vide. Ne fournis pas de rencontre fictive. Ne crée pas d'équipe dans le JSON. Trie chronologiquement. Si la page est inaccessible, retourne matches:[] et explique dans warnings.`;return true;}
+function aiOnTeamChange(){
+ const all=aiIsAll();aiEl('ai-url-wrap').classList.toggle('hidden',all);if(all)aiEl('ai-url').value='';
+ const list=aiSelectedTeams(),sports=[...new Set(list.map(t=>t.sport||'?'))];
+ aiEl('ai-team-summary').textContent=all?`${list.length} équipes · ${sports.join(', ')}`:'';
+ aiResetPreview();aiBuildPrompt();}
+
+/* ---------- Prompt ---------- */
+function aiBuildPrompt(){
+ const known=aiKnownNames(),today=todayStr(),end=aiHorizonEnd(),list=aiSelectedTeams(),all=aiIsAll(),url=all?'':aiEl('ai-url').value.trim();
+ if(!list.length){aiEl('ai-prompt').value='Sélectionne une équipe.';return false;}
+ if(url&&!/^https?:\/\/\S+$/i.test(url)){aiEl('ai-prompt').value='URL invalide : laisse le champ vide pour une recherche automatique, ou indique une adresse http(s).';return false;}
+ const period=end?`du ${today} au ${end} inclus`:`à partir du ${today}, jusqu'à la fin de la saison en cours`;
+ const model={schemaVersion:'1.1',retrievedAt:'date/heure ISO 8601',teams:[{teamId:'identifiant exact fourni',name:'nom exact fourni',season:'',sources:['URL des sources consultées'],matches:[{opponent:'',date:'YYYY-MM-DD',time:'HH:mm ou null',location:'home | away | neutral | unknown',venue:'',competitionType:'league | cup | friendly | playoff | other',competition:'',round:'',status:'scheduled',sourceUrl:'',notes:''}]}],warnings:[]};
+ const L=[
+ 'Tu es un assistant spécialisé dans la recherche et l\'extraction de calendriers sportifs, pour tous les sports (football, rugby, basket-ball, handball, volley-ball, hockey, futsal, sports de raquette, sports individuels, etc.).',
+ `Tu dois RECHERCHER TOI-MÊME sur le web le calendrier ${list.length>1?'de CHACUNE des équipes ci-dessous':'de l\'équipe ci-dessous'}, puis produire un JSON importable.`,'',
+ 'CONTEXTE','- Date du jour : '+today,'- Période à couvrir : '+period,'- Nombre d\'équipes à traiter : '+list.length,url?'- Source à consulter en priorité : '+url:'','',
+ `ÉQUIPES SUIVIES${list.length>1?' (traite-les toutes, une par une, sans en oublier)':''}`,
+ ...list.map((t,i)=>`${i+1}. teamId "${t.id}" — ${t.name} — sport : ${t.sport||'non précisé'} — stade(s) / salle(s) : ${aiVenues(t)||'non renseigné'}`),'',
+ 'MÉTHODE DE RECHERCHE',
+ '1. Identifie précisément chaque équipe : club, catégorie (équipe première seniors par défaut, sauf si le nom indique féminines, réserve, jeunes…), niveau et saison en cours.',
+ '2. Sources par ordre de fiabilité : site officiel du club ; site de la fédération, de la ligue ou de l\'organisateur ; réseaux sociaux officiels du club (notamment pour les amicaux) ; sites spécialisés (Flashscore, SofaScore, Transfermarkt, etc.).',
+ '3. En cas de divergence de date ou d\'horaire, retiens la source officielle la plus récente et signale l\'écart dans "warnings".',
+ '4. Si l\'horaire n\'est pas officialisé, mets time à null et précise "horaire à confirmer" dans notes.',
+ '5. Si tu ne peux pas accéder au web, ne réponds pas de mémoire : laisse les listes de matchs vides et explique-le dans "warnings".','',
+ 'PÉRIMÈTRE : toutes les rencontres à venir sur la période',
+ '- Championnat ("league"), coupes y compris tours préliminaires ("cup"), matchs amicaux et de préparation ("friendly"), play-offs et barrages ("playoff"), autre compétition officielle ("other").',
+ '- Tour de coupe dont l\'adversaire n\'est pas encore connu : ne crée pas de rencontre, signale-le dans "warnings" avec la date prévue.',
+ '- Exclure les matchs déjà joués et les autres équipes du club (réserve, féminines, jeunes), sauf si c\'est l\'équipe suivie.','',
+ ...(known.length?['NOMS D\'ÉQUIPES DÉJÀ ENREGISTRÉS DANS L\'APPLICATION','Si un adversaire correspond à l\'un de ces noms (même club ET même catégorie), recopie ce nom EXACTEMENT, caractère pour caractère, au lieu du nom trouvé sur la source :',known.join(' ; '),'']:[]),
+ 'RÈGLES DE SAISIE',
+ '- opponent : adversaire, jamais l\'équipe suivie. Sport individuel sans adversaire unique : nom de l\'épreuve.',
+ '- Nom d\'un nouvel adversaire (absent de la liste) : nom usuel du club, sans sigle seul ni année de fondation (ex. « Rouen » plutôt que « FC Rouen 1899 », « Paris FC » et non « PFC »). Garde toujours la catégorie si ce n\'est pas l\'équipe première : « Féminines », « 2 » pour une réserve, « U19 »…',
+ '- Utilise toujours le même nom pour un même adversaire dans toute la réponse.',
+ '- date : YYYY-MM-DD. time : HH:mm (24 h, heure locale) ou null.',
+ '- location : "home" si l\'équipe suivie reçoit, "away" si elle se déplace, "neutral" sur terrain neutre, "unknown" si indéterminé. Ne déduis pas le lieu de l\'ordre d\'affichage sans confirmation.',
+ '- venue : uniquement si une source l\'indique ; à domicile sans précision, tu peux utiliser le stade habituel indiqué ; sinon chaîne vide.',
+ '- status : "scheduled", "postponed", "cancelled" ou "unknown". Match reporté sans nouvelle date : ne pas l\'inclure, le signaler dans "warnings".',
+ '- Une seule ligne par rencontre et par équipe. N\'invente jamais une rencontre, une date, un horaire, un adversaire ou un stade. Trie par date puis par heure.','',
+ 'RÈGLES MULTI-ÉQUIPES',
+ '- Le tableau "teams" contient une entrée par équipe listée, dans le même ordre, même sans rencontre trouvée (matches vide + explication dans "warnings").',
+ '- Recopie à l\'identique "teamId" et "name". Ne crée aucune autre équipe. Chaque match est placé uniquement dans l\'équipe qu\'il concerne.',
+ '- Si deux équipes de la liste s\'affrontent, indique la rencontre dans chacune des deux ; l\'application gère le doublon.',
+ '- Si tu ne peux pas tout traiter, ne tronque pas le JSON : renvoie un JSON valide et liste les équipes manquantes dans "warnings".','',
+ 'FORMAT DE RÉPONSE',
+ 'Retourne UNIQUEMENT un objet JSON valide, sans Markdown ni texte avant ou après, selon ce modèle :',
+ JSON.stringify(model,null,2)
+ ].filter((x,i,a)=>!(x===''&&a[i-1]===''));
+ aiEl('ai-prompt').value=L.join('\n');
+ aiEl('ai-prompt-hint').textContent=list.length>1?`Recherche de ${list.length} équipes : l'IA peut mettre plusieurs minutes à répondre. Attends la fin complète de la réponse avant de la copier.`:'Utilise une IA avec accès au web (ex. Copilot avec la recherche web activée).';
+ return true;}
 async function aiCopyPrompt(){if(!aiBuildPrompt())return;try{await navigator.clipboard.writeText(aiEl('ai-prompt').value);showToast('Prompt copié');}catch(e){aiEl('ai-prompt').focus();aiEl('ai-prompt').select();showToast('Sélectionne le prompt et copie-le');}}
-function aiClassify(r,teamId){const candidates=matches.filter(m=>String(m.myTeamId)===String(teamId)&&aiNorm(m.opponent)===aiNorm(r.opponent)&&aiDate(m.date)&&aiDate(r.date)&&aiDays(m.date,r.date)<4).sort((a,b)=>aiDays(a.date,r.date)-aiDays(b.date,r.date));if(!candidates.length)return {kind:'new',label:'Nouveau',action:'add'};
- const exact=candidates.find(m=>m.date===r.date&&(!r.competition||!m.competition||aiNorm(m.competition)===aiNorm(r.competition)));
- const m=exact||candidates[0];if(r.competition&&m.competition&&aiNorm(r.competition)!==aiNorm(m.competition))return {kind:'conflict',label:'Compétition différente : vérifier',action:'skip',existing:m};
- if(exact&&(!r.time||r.time===m.time)&&(!r.venue||r.venue===m.venue))return {kind:'duplicate',label:'Doublon exact',action:'skip',existing:m};
- return {kind:'update',label:'Même adversaire à moins de 4 jours : mise à jour à confirmer',action:'skip',existing:m};}
-function aiAnalyzeImport(){aiResetPreview();let data;try{data=JSON.parse(aiEl('ai-json').value.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));}catch(e){aiEl('ai-import-feedback').textContent='JSON invalide : '+e.message;return;}const team=aiTeam();if(!team||!data||!Array.isArray(data.matches)){aiEl('ai-import-feedback').textContent='Sélectionne une équipe et fournis un objet JSON contenant matches[].';return;}
- if(data.subject?.name&&aiNorm(data.subject.name)!==aiNorm(team.name)){aiEl('ai-import-feedback').textContent='Le JSON concerne une autre équipe : import refusé.';return;}
- const seen=new Set();aiImportRows=data.matches.map((r,i)=>{const valid=r&&typeof r.opponent==='string'&&!!aiNorm(r.opponent)&&aiNorm(r.opponent)!==aiNorm(team.name)&&!!aiDate(r.date)&&(!r.time||/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time))&&['home','away','neutral','unknown',undefined].includes(r.location);let result=valid?aiClassify(r,team.id):{kind:'invalid',label:'Incomplet ou invalide',action:'skip'};const key=aiNorm(r?.opponent)+'|'+r?.date+'|'+aiNorm(r?.competition);if(valid&&seen.has(key))result={kind:'duplicate',label:'Doublon dans le JSON',action:'skip'};seen.add(key);if(['completed','cancelled'].includes(r?.status))result={kind:'past',label:'Terminé / annulé : ignoré',action:'skip'};return {raw:r,result,action:result.action,index:i};});aiRenderPreview();}
-function aiRenderPreview(){const rows=aiImportRows;aiEl('ai-import-feedback').textContent=`${rows.length} rencontre(s) analysée(s). Doublon potentiel : mêmes équipes et écart de dates strictement inférieur à 4 jours (0 à 3 jours). Les mises à jour nécessitent une validation.`;
- aiEl('ai-import-preview').innerHTML=rows.length?`<div class="max-h-80 overflow-auto space-y-2">${rows.map((x,i)=>{const r=x.raw||{},res=x.result;return `<div class="rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-sm flex flex-wrap gap-3 items-center justify-between"><div><div class="font-semibold">${aiText(r.date||'Date inconnue')} · ${aiText(r.opponent||'Adversaire inconnu')} · ${aiText(r.time||'Heure inconnue')}</div><div class="text-xs text-slate-500">${aiText(r.competition||'')} · ${aiText(res.label)}${res.existing?' (existant : '+aiText(res.existing.date)+')':''}</div></div><select aria-label="Action pour la rencontre" class="rounded-lg border p-2 text-xs bg-white dark:bg-slate-900" onchange="aiImportRows[${i}].action=this.value;aiRefreshApply()"><option value="skip">Ignorer</option>${res.kind==='new'?'<option value="add">Ajouter</option>':''}${res.kind==='update'?'<option value="update">Mettre à jour</option><option value="add">Ajouter séparément</option>':''}${res.kind==='conflict'?'<option value="add">Ajouter comme autre compétition</option>':''}</select></div>`}).join('')}</div>`:'<p class="text-sm text-slate-500">Aucune rencontre exploitable.</p>';
- rows.forEach((x,i)=>{const select=aiEl('ai-import-preview').querySelectorAll('select')[i];if(select)select.value=x.action;});aiRefreshApply();}
-function aiRefreshApply(){aiEl('ai-import-apply').disabled=!aiImportRows.some(x=>x.action!=='skip');}
-function aiApplyImport(){const team=aiTeam();if(!team)return;let added=0,updated=0;const now=Date.now();aiImportRows.forEach((x,i)=>{const r=x.raw;if(x.action==='skip')return;if(!r||!aiDate(r.date)||!aiNorm(r.opponent))return;const fields={opponent:r.opponent.trim(),date:r.date,time:r.time||'',location:['home','away'].includes(r.location)?r.location:'unknown',venue:r.venue||''};if(x.action==='update'&&x.result.existing){Object.assign(x.result.existing,fields);updated++;}else if(x.action==='add'){matches.push({id:'match_ai_'+now+'_'+i,myTeamId:team.id,...fields,priority:'medium',accredStatus:'todo',pressEmail:'',notes:[r.competition,r.round,r.notes].filter(Boolean).join(' · ')});added++;}});if(added||updated){saveToStorage();renderAll();}closeAIImport();showToast(`${added} match(s) ajouté(s), ${updated} mis à jour. Accréditations préservées.`);}
+
+/* ---------- Analyse et doublons ---------- */
+// Doublon : même équipe + même adversaire, écart de dates < 4 jours (0 à 3 jours)
+function aiClassify(r,team){
+ const near=m=>aiDate(m.date)&&aiDays(m.date,r.date)<4;
+ const candidates=matches.filter(m=>String(m.myTeamId)===String(team.id)&&near(m)).map(m=>({m,sim:aiSameTeamName(m.opponent,r.opponent)})).filter(x=>x.sim)
+  .sort((a,b)=>(a.sim==='exact'?0:1)-(b.sim==='exact'?0:1)||aiDays(a.m.date,r.date)-aiDays(b.m.date,r.date));
+ if(!candidates.length){
+  const opp=teams.find(t=>String(t.id)!==String(team.id)&&aiSameTeamName(t.name,r.opponent));
+  if(opp){const mirror=matches.find(m=>String(m.myTeamId)===String(opp.id)&&aiSameTeamName(m.opponent,team.name)&&near(m));if(mirror)return {kind:'duplicate',label:'Déjà enregistré pour '+opp.name,action:'skip',existing:mirror};}
+  return {kind:'new',label:'Nouveau',action:'add'};}
+ const {m,sim}=candidates[0];
+ const nameInfo=sim==='close'&&aiNorm(m.opponent)!==aiNorm(r.opponent)?` — nom proche de « ${m.opponent} »`:'';
+ if(sim==='close')return {kind:'update',label:'Même match probable'+nameInfo+' : à confirmer',action:'skip',existing:m};
+ const sameComp=!r.competition||!m.competition||aiNorm(m.competition)===aiNorm(r.competition);
+ if(!sameComp&&m.date!==r.date)return {kind:'conflict',label:'Compétition différente : vérifier',action:'skip',existing:m};
+ if(m.date===r.date&&(!r.time||r.time===m.time)&&(!r.venue||!m.venue||aiNorm(r.venue)===aiNorm(m.venue)))return {kind:'duplicate',label:'Doublon',action:'skip',existing:m};
+ return {kind:'update',label:(m.date===r.date?'Horaire ou lieu modifié':'Date décalée de '+aiDays(m.date,r.date)+' j')+' : mise à jour à confirmer',action:'skip',existing:m};}
+function aiCollect(data,errors){
+ const out=[],allowed=new Set(aiSelectedTeams().map(t=>String(t.id)));
+ if(Array.isArray(data.teams)){
+  data.teams.forEach(g=>{const team=aiFindTeam(g?.teamId,g?.name);
+   if(!team){errors.push(`Équipe inconnue dans l'appli : « ${g?.name||g?.teamId||'?'} » — rencontres ignorées.`);return;}
+   if(!allowed.has(String(team.id)))return;
+   (Array.isArray(g.matches)?g.matches:[]).forEach(r=>out.push({team,raw:r}));});
+  return out;}
+ if(Array.isArray(data.matches)){
+  const subj=data.subject?aiFindTeam(data.subject.teamId,data.subject.name):null;
+  data.matches.forEach(r=>{const team=aiFindTeam(r?.teamId,r?.teamName)||subj||(aiIsAll()?null:aiTeam());
+   if(team&&allowed.has(String(team.id)))out.push({team,raw:r});else errors.push(`Rencontre sans équipe identifiable ignorée (${r?.opponent||'?'}, ${r?.date||'?'}).`);});
+  return out;}
+ errors.push('Format non reconnu : le JSON doit contenir "teams" ou "matches".');return out;}
+function aiParse(raw){const a=raw.indexOf('{'),b=raw.lastIndexOf('}');if(a<0||b<a)throw new Error('aucun objet JSON trouvé dans la réponse');return JSON.parse(raw.slice(a,b+1));}
+function aiAnalyzeImport(){
+ aiResetPreview();let data;
+ try{data=aiParse(aiEl('ai-json').value);}catch(e){aiEl('ai-import-feedback').innerHTML=`<div class="rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 p-3 text-xs">JSON invalide : ${aiText(e.message)}. Vérifie que la réponse de l'IA est complète.</div>`;return;}
+ const errors=[],items=aiCollect(data,errors),seen=new Set(),today=todayStr();
+ aiImportRows=items.map(({team,raw:r},i)=>{
+  const time=r&&typeof r.time==='string'?r.time.trim():'';
+  const valid=r&&typeof r.opponent==='string'&&!!aiNorm(r.opponent)&&aiNorm(r.opponent)!==aiNorm(team.name)&&!!aiDate(r.date);
+  if(r)r.time=/^([01]\d|2[0-3]):[0-5]\d$/.test(time)?time:null;
+  if(valid){const h=aiHarmonize(r.opponent,team);if(h!==r.opponent){r.originalOpponent=r.opponent;r.opponent=h;}}
+  let result=valid?aiClassify(r,team):{kind:'invalid',label:'Incomplet ou invalide',action:'skip'};
+  if(valid){
+   const key=team.id+'|'+aiCategory(r.opponent)+aiKey(r.opponent)+'|'+r.date;
+   const opp=teams.find(t=>String(t.id)!==String(team.id)&&aiSameTeamName(t.name,r.opponent));
+   const mirrorKey=opp?opp.id+'|'+aiCategory(team.name)+aiKey(team.name)+'|'+r.date:null;
+   if(seen.has(key))result={kind:'duplicate',label:'Doublon dans la réponse',action:'skip'};
+   else if(mirrorKey&&seen.has(mirrorKey)&&result.kind==='new')result={kind:'duplicate',label:'Déjà proposé pour '+opp.name,action:'skip'};
+   seen.add(key);
+   if(r.date<today)result={kind:'past',label:'Date passée : ignoré',action:'skip'};}
+  if(['completed','cancelled'].includes(r?.status))result={kind:'past',label:'Terminé / annulé : ignoré',action:'skip'};
+  return {team,raw:r,result,action:result.action};});
+ const warns=(Array.isArray(data.warnings)?data.warnings:[]).concat(...(Array.isArray(data.teams)?data.teams.map(g=>Array.isArray(g?.warnings)?g.warnings:[]):[]));
+ const missing=aiIsAll()?teams.filter(t=>!(data.teams||[]).some(g=>aiFindTeam(g?.teamId,g?.name)===t)):[];
+ aiRenderPreview(errors,warns,missing);}
+function aiRenderPreview(errors=[],warns=[],missing=[]){
+ const rows=aiImportRows,count=k=>rows.filter(x=>x.result.kind===k).length,nbTeams=new Set(rows.map(x=>x.team.id)).size;
+ aiEl('ai-import-feedback').innerHTML=`<div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-xs">${[['Équipes',nbTeams,''],['Nouveaux',count('new'),'text-emerald-600'],['Doublons',count('duplicate'),'text-slate-500'],['À vérifier',count('update')+count('conflict'),'text-amber-600'],['Ignorés',count('invalid')+count('past'),'text-rose-600']].map(([l,n,c])=>`<div class="rounded-xl border border-slate-200 dark:border-slate-700 p-2"><div class="text-lg font-bold ${c}">${n}</div><div class="text-slate-500">${l}</div></div>`).join('')}</div>
+  <p class="text-xs text-slate-500">Doublon : même équipe, même adversaire (noms rapprochés automatiquement) et moins de 4 jours d'écart. Les noms proches et les mises à jour sont à valider ligne par ligne.</p>`
+  +(missing.length?`<div class="rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 p-3 text-xs"><b>Équipes absentes de la réponse :</b> ${missing.map(t=>aiText(t.name)).join(', ')}. Relance l'import sur ces équipes seules.</div>`:'')
+  +(errors.length?`<div class="rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 p-3 text-xs">${errors.map(aiText).join('<br>')}</div>`:'')
+  +(warns.length?`<details class="rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 p-3 text-xs"><summary class="cursor-pointer font-semibold">${warns.length} remarque(s) de l'IA</summary><div class="mt-2 space-y-1">${warns.map(w=>`<div>• ${aiText(typeof w==='string'?w:JSON.stringify(w))}</div>`).join('')}</div></details>`:'');
+ if(!rows.length){aiEl('ai-import-preview').innerHTML='<p class="text-sm text-slate-500">Aucune rencontre exploitable.</p>';aiRefreshApply();return;}
+ aiEl('ai-bulk').classList.remove('hidden');
+ const groups=[];rows.forEach((x,i)=>{let g=groups.find(g=>g.team.id===x.team.id);if(!g)groups.push(g={team:x.team,items:[]});g.items.push(i);});
+ groups.sort((a,b)=>a.team.name.localeCompare(b.team.name,'fr'));
+ const badge=k=>({new:'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',update:'bg-amber-500/10 text-amber-700 dark:text-amber-300',conflict:'bg-amber-500/10 text-amber-700 dark:text-amber-300'})[k]||'bg-slate-500/10 text-slate-500';
+ const rowHTML=i=>{const x=rows[i],r=x.raw||{},res=x.result;
+  const opts=['<option value="skip">Ignorer</option>',res.kind==='new'?'<option value="add">Ajouter</option>':'',res.kind==='update'?'<option value="update">Mettre à jour</option><option value="add">Ajouter séparément</option>':'',res.kind==='conflict'?'<option value="add">Ajouter (autre compétition)</option>':''].join('');
+  return `<div class="rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 text-sm flex flex-wrap gap-2 items-center justify-between"><div class="min-w-0 flex-1"><div class="font-semibold">${aiText(r.date||'?')} · ${aiText(r.time||'heure à confirmer')} · ${r.location==='home'?'🏠':r.location==='away'?'✈️':''} ${aiText(r.opponent||'Adversaire inconnu')}${r.originalOpponent?` <span class="font-normal text-xs text-slate-500" title="Nom renvoyé par l'IA">(IA : ${aiText(r.originalOpponent)})</span>`:''}</div><div class="text-xs text-slate-500">${aiText([aiTypeLabel(r.competitionType),r.competition,r.round].filter(Boolean).join(' – '))} <span class="ml-1 px-1.5 py-0.5 rounded ${badge(res.kind)}">${aiText(res.label)}${res.existing?' (existant : '+aiText(res.existing.date)+')':''}</span></div></div><select data-ai-row="${i}" aria-label="Action pour la rencontre" class="rounded-lg border border-slate-300 dark:border-slate-700 p-2 text-xs bg-white dark:bg-slate-900">${opts}</select></div>`;};
+ aiEl('ai-import-preview').innerHTML=`<div class="max-h-[30rem] overflow-auto space-y-3 pr-1">${groups.map(g=>{const n=g.items.filter(i=>rows[i].result.kind==='new').length;return `<details ${groups.length<=3?'open':''} class="ai-group rounded-xl bg-slate-50 dark:bg-slate-950/50 p-2"><summary class="cursor-pointer font-bold text-sm py-1 px-1">${aiText(g.team.name)} <span class="font-normal text-xs text-slate-500">— ${g.items.length} rencontre(s), ${n} nouvelle(s)</span></summary><div class="space-y-2 mt-2">${g.items.map(rowHTML).join('')}</div></details>`;}).join('')}</div>`;
+ aiEl('ai-import-preview').querySelectorAll('select[data-ai-row]').forEach(s=>{s.value=rows[+s.dataset.aiRow].action;s.addEventListener('change',()=>{rows[+s.dataset.aiRow].action=s.value;aiRefreshApply();});});
+ aiRefreshApply();}
+function aiBulk(mode){aiImportRows.forEach(x=>{x.action=mode==='new'&&x.result.kind==='new'?'add':(mode==='none'?'skip':x.action);});aiEl('ai-import-preview').querySelectorAll('select[data-ai-row]').forEach(s=>{s.value=aiImportRows[+s.dataset.aiRow].action;});aiRefreshApply();}
+function aiToggleGroups(open){aiEl('ai-import-preview').querySelectorAll('details.ai-group').forEach(d=>{d.open=open;});}
+function aiRefreshApply(){const n=aiImportRows.filter(x=>x.action!=='skip').length,b=aiEl('ai-import-apply');b.disabled=!n;b.textContent=n?`Importer la sélection (${n})`:'Importer la sélection';}
+function aiApplyImport(){
+ let added=0,updated=0;const now=Date.now();
+ aiImportRows.forEach((x,i)=>{const r=x.raw;if(x.action==='skip'||!r||!aiDate(r.date)||!aiNorm(r.opponent))return;
+  const fields={opponent:r.opponent.trim(),date:r.date,time:r.time||'',location:['home','away'].includes(r.location)?r.location:'unknown',venue:r.venue||''};
+  if(x.action==='update'&&x.result.existing){const {opponent,...upd}=fields;if(!upd.venue)delete upd.venue;if(upd.location==='unknown')delete upd.location;Object.assign(x.result.existing,upd);updated++;}
+  else if(x.action==='add'){matches.push({id:'match_ai_'+now+'_'+i,myTeamId:x.team.id,...fields,priority:'medium',accredStatus:'todo',pressEmail:'',notes:[aiTypeLabel(r.competitionType),r.competition,r.round,r.notes].filter(Boolean).join(' · ')});added++;}});
+ if(added||updated){saveToStorage();renderAll();}
+ closeAIImport();showToast(`${added} match(s) ajouté(s), ${updated} mis à jour. Accréditations préservées.`);}
 </script>
 
 </body>
